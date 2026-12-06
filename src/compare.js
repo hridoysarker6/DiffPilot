@@ -1,3 +1,5 @@
+import { relPath } from './url.js';
+
 const RANK = { ok: 0, warn: 1, fail: 2 };
 const DEFAULT_IGNORE_COL = /^(#|sl\.?|sn|s\.?no\.?|serial|no\.?|action|actions|options)?$/i;
 
@@ -66,6 +68,9 @@ const diffSets = (a, b, norm) => {
   };
 };
 
+// Kono table e data row nai (ba table-i nai) = empty. "No record found" placeholder row extract e age thekei bad.
+export const isEmptyData = (data) => !data || data.tables.every((t) => t.rows.length === 0);
+
 // opts.dataOnly: filter test er jonno, shudhu table data, pagination ar error text compare kore
 export function compare(L, N, cfg = {}, opts = {}) {
   const ignore = cfg.ignore || {};
@@ -86,8 +91,10 @@ export function compare(L, N, cfg = {}, opts = {}) {
   }
   if (L.status !== N.status) add('fail', 'HTTP status', L.status, N.status);
 
-  const lp = pathOf(L.finalUrl);
-  const np = pathOf(N.finalUrl);
+  // Base path (https://host/welcome-sales) bad diye path tulona
+  const rel = (base, p) => (base ? relPath(base, p) : p);
+  const lp = rel(cfg.legacy?.baseUrl, pathOf(L.finalUrl));
+  const np = rel(cfg.new?.baseUrl, pathOf(N.finalUrl));
   if (!opts.dataOnly && lp !== np) {
     const toLogin = /login/i.test(lp) || /login/i.test(np);
     add(toLogin || L.status !== N.status ? 'fail' : 'warn', 'Final URL (redirect)', lp, np);
@@ -105,11 +112,37 @@ export function compare(L, N, cfg = {}, opts = {}) {
     if (ld.headings[0] && norm(ld.headings[0]) !== norm(nd.headings[0])) add('warn', 'Main heading', ld.headings[0], nd.headings[0]);
   }
 
+  // Smart decision: dui side e data na thakle (legacy faka, new "No record found") eta mismatch noy.
+  // Ekta side e loader ekhono ghurche ar sheta faka thakle data tulona kora jay na (slow/hung page), tai Warning.
+  const lEmpty = isEmptyData(ld);
+  const nEmpty = isEmptyData(nd);
+  const rowsOf = (d) => d.tables.reduce((m, t) => Math.max(m, t.rows.length), 0);
+  // Page nije bole "N results" kintu table e 0 row pora gelo: data thik moto pora jay ni (load shesh hoy ni ba table chena jay ni).
+  // Eta ke kokhono "duita faka = Passed" dhora jabe na.
+  const lClaim = lEmpty && ld.pagination > 0;
+  const nClaim = nEmpty && nd.pagination > 0;
+  let skipData = false;
+  if (lClaim || nClaim) {
+    if (lClaim) add('warn', `Legacy page says ${ld.pagination} results but 0 rows could be read (still loading or table not recognised), data not compared`, `${ld.pagination} results, 0 rows read`, `${nd.pagination ?? rowsOf(nd)} results, ${rowsOf(nd)} rows`);
+    if (nClaim) add('warn', `New page says ${nd.pagination} results but 0 rows could be read (still loading or table not recognised), data not compared`, `${ld.pagination ?? rowsOf(ld)} results, ${rowsOf(ld)} rows`, `${nd.pagination} results, 0 rows read`);
+    skipData = true;
+  } else if (lEmpty && nEmpty) {
+    // Duita faka: shudhu tokhon Passed jokhon duita page-er load (request/loader) shesh hoyeche
+    const busy = [L.loaderVisible && 'Legacy', N.loaderVisible && 'New'].filter(Boolean);
+    if (busy.length) add('warn', `${busy.join(' and ')} page still loading (request or loader active), empty result not trusted`, L.loaderVisible ? 'still loading, 0 rows' : '0 rows', N.loaderVisible ? 'still loading, 0 rows' : '0 rows');
+    skipData = true;
+  } else if ((L.loaderVisible && lEmpty && !nEmpty) || (N.loaderVisible && nEmpty && !lEmpty)) {
+    const side = L.loaderVisible && lEmpty ? 'Legacy' : 'New';
+    add('warn', `${side} page is still showing a loader (slow or stuck), data not compared`, side === 'Legacy' ? 'loader visible, no data' : `${nd.tables.reduce((m, t) => Math.max(m, t.rows.length), 0)} rows`, side === 'New' ? 'loader visible, no data' : `${ld.tables.reduce((m, t) => Math.max(m, t.rows.length), 0)} rows`);
+    skipData = true;
+  }
+
+  if (!skipData) {
   // Tables
   const tkey = (t) => new Set(t.headers.map(norm).filter(Boolean));
   const tp = pair(ld.tables, nd.tables, tkey);
   const tname = (t) => `Table "${t.headers.slice(0, 3).join(' / ') || 'no header'}"`;
-  for (const t of tp.missing) add(t.rows.length ? 'fail' : 'warn', `${tname(t)} missing in new`, `${t.rows.length} rows`, 'not found');
+  for (const t of tp.missing) if (t.rows.length) add('fail', `${tname(t)} missing in new`, `${t.rows.length} rows`, 'not found');
   for (const [lt, nt] of tp.pairs) {
     const lh = lt.headers.map(norm);
     const nh = nt.headers.map(norm);
@@ -123,7 +156,14 @@ export function compare(L, N, cfg = {}, opts = {}) {
     const raw = (row, side) => (cols.length ? cols.map((c) => row[side === 'l' ? c.li : c.ni] ?? '') : row);
     const shownHeaders = cols.length ? cols.map((c) => c.h) : lt.headers;
 
-    if (lt.rows.length !== nt.rows.length) add('fail', `${tname(lt)} row count`, lt.rows.length, nt.rows.length);
+    // Virtual table puro porte na parle row diff pakka noy, tai Failed na kore Warning
+    const vt = [['Legacy', lt], ['New', nt]].filter(([, t]) => t.virtual && t.virtual.complete === false);
+    const partial = vt.length > 0;
+    const rowSev = partial ? 'warn' : 'fail';
+    for (const [name, t] of vt) {
+      add('warn', `${tname(lt)}: ${name} virtual table could not be fully read (${t.virtual.collected}${t.virtual.expected != null ? ' of ' + t.virtual.expected : ''} rows${t.virtual.capped ? ', row/time limit hit' : ''})`, name === 'Legacy' ? `${t.virtual.collected} rows read` : '', name === 'New' ? `${t.virtual.collected} rows read` : '');
+    }
+    if (lt.rows.length !== nt.rows.length) add(rowSev, `${tname(lt)} row count`, lt.rows.length, nt.rows.length);
     const counts = new Map();
     for (const r of lt.rows) counts.set(sig(r, 'l'), (counts.get(sig(r, 'l')) || 0) + 1);
     const nOnly = [];
@@ -138,7 +178,13 @@ export function compare(L, N, cfg = {}, opts = {}) {
       const changed = [];
       const freeN = [...nOnly];
       const missingRows = [];
+      // Boro table e (n x m) pairing slow hoy, tai onek diff thakle pairing chhere missing/extra hishebe dekhai
+      const canPair = lOnly.length * freeN.length <= 4_000_000;
       for (const l of lOnly) {
+        if (!canPair) {
+          missingRows.push(l);
+          continue;
+        }
         let best = -1;
         let bestScore = 0;
         freeN.forEach((n, j) => {
@@ -155,7 +201,7 @@ export function compare(L, N, cfg = {}, opts = {}) {
       }
       const detail = { type: 'table', headers: shownHeaders, changed: changed.slice(0, 60), missing: missingRows.slice(0, 60), extra: freeN.slice(0, 60) };
       add(
-        'fail',
+        rowSev,
         `${tname(lt)} data: ${changed.length} changed, ${missingRows.length} missing in new, ${freeN.length} extra in new`,
         [...changed.map((c) => c.legacy), ...missingRows].slice(0, 3).map((r) => r.join(' | ')),
         [...changed.map((c) => c.new), ...freeN].slice(0, 3).map((r) => r.join(' | ')),
@@ -164,7 +210,13 @@ export function compare(L, N, cfg = {}, opts = {}) {
     }
   }
 
-  if (ld.pagination != null && ld.pagination !== nd.pagination) add('fail', 'Pagination total', ld.pagination, nd.pagination);
+  // New e total lekha na thakle: legacy 0 + new faka hole thik, nahole table compare ei dhore
+  if (ld.pagination != null) {
+    const nTotal = nd.pagination ?? (nEmpty ? 0 : null);
+    const partialRead = [...ld.tables, ...nd.tables].some((t) => t.virtual && t.virtual.complete === false);
+    if (nTotal !== null && ld.pagination !== nTotal) add(partialRead ? 'warn' : 'fail', 'Pagination total', ld.pagination, nTotal);
+  }
+  }
   if (opts.dataOnly) return finish(issues);
 
   const sd = diffSets(ld.stats, nd.stats, norm);

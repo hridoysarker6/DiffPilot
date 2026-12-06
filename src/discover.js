@@ -1,3 +1,5 @@
+import { joinUrl, basePrefix, relPath } from './url.js';
+
 const SKIP = /log[-_]?out|log[-_]?off|sign[-_]?out|delete|destroy|remove|download|export|\.(pdf|zip|xlsx?|csv|png|jpe?g|gif|svg|docx?)$/i;
 
 const normPath = (p) => p.replace(/\/+$/, '') || '/';
@@ -7,6 +9,7 @@ const patternKey = (p) => p.replace(/\/\d+(?=\/|$)/g, '/{id}');
 
 export async function crawl(context, baseUrl, startPath, { maxPages = 60 } = {}, shouldStop = () => false) {
   const origin = new URL(baseUrl).origin;
+  const prefix = basePrefix(baseUrl);
   const seen = new Set();
   const patterns = new Set();
   const queue = [normPath(startPath)];
@@ -20,7 +23,7 @@ export async function crawl(context, baseUrl, startPath, { maxPages = 60 } = {},
       seen.add(p);
 
       try {
-        const resp = await page.goto(origin + p, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        const resp = await page.goto(joinUrl(baseUrl, p), { waitUntil: 'domcontentloaded', timeout: 30000 });
         if (!resp || resp.status() >= 400) continue;
         const finalUrl = new URL(page.url());
         if (finalUrl.origin !== origin) continue;
@@ -35,8 +38,9 @@ export async function crawl(context, baseUrl, startPath, { maxPages = 60 } = {},
             continue;
           }
           if (u.origin !== origin) continue;
-          // hash route (#/orders) SPA te page hishebe gona hoy
-          const np = normPath(u.pathname) + (u.hash.startsWith('#/') ? u.hash : '');
+          if (prefix && u.pathname !== prefix && !u.pathname.startsWith(`${prefix}/`)) continue; // app er bahire
+          // hash route (#/orders) SPA te page hishebe gona hoy; path prefix bad diye relative rakhi
+          const np = normPath(relPath(baseUrl, u.pathname)) + (u.hash.startsWith('#/') ? u.hash : '');
           if (SKIP.test(np) || seen.has(np)) continue;
           const key = patternKey(np);
           if (key !== np) {

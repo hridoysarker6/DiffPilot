@@ -48,7 +48,21 @@
     </div>
     <div class="border rounded-xl p-4 grid grid-cols-2 gap-3">
       <label class="col-span-2">Route list (optional, ek line e ekta path). Khali thakle crawl hobe.
-        <textarea id="routes" rows="4" class="mt-1 w-full border rounded px-2 py-1.5 font-mono text-xs" placeholder="/dashboard&#10;/orders&#10;/customers"></textarea></label>
+        <textarea id="routes" rows="4" class="mt-1 w-full border rounded px-2 py-1.5 font-mono text-xs" placeholder="/dashboard&#10;/orders&#10;/customers"></textarea>
+        <span class="text-xs text-zinc-500">Ba file load korun (.txt ba <code>php artisan route:list --json</code> output; shudhu GET, parameter chara route nei):</span>
+        <input type="file" id="routeFile" accept=".txt,.json,.csv" class="text-xs">
+        <span id="routeCount" class="text-xs text-zinc-500 ml-2"></span></label>
+      <div class="col-span-2 flex items-center gap-4 flex-wrap border-t pt-3">
+        <label class="flex items-center gap-2" title="Ek sathe koto ta page test hobe (shob role mile). Protita worker ~300 MB RAM nite pare.">Parallel workers <input id="conc" type="number" min="1" max="30" class="border rounded px-2 py-1 w-20"></label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="parRoles"> All roles at once</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="reuseSess"> Reuse saved logins</label>
+        <button id="clearSess" type="button" class="border rounded px-3 py-1.5 hover:bg-zinc-50">Clear saved logins</button>
+        <span id="sessInfo" class="text-xs text-zinc-500"></span>
+        <label class="flex items-center gap-2">Screenshots <select id="shotMode" class="border rounded px-2 py-1"><option value="all">All pages</option><option value="failed">Only failed / warning</option><option value="off">Off</option></select></label>
+        <label class="flex items-center gap-2" title="Spinner/Loading dekha gele max koto second opekkha korbe">Max loader wait (sec) <input id="loadSec" type="number" min="5" max="180" class="border rounded px-2 py-1 w-20"></label>
+        <label class="flex items-center gap-2">Delay per page (ms) <input id="delayMs" type="number" min="0" class="border rounded px-2 py-1 w-24"></label>
+        <button id="bulk" type="button" class="border rounded px-3 py-1.5 hover:bg-zinc-50" title="5 workers, screenshot shudhu failed, filter ar benchmark off">Bulk preset</button>
+      </div>
       <label>Crawl max pages<input id="maxPages" type="number" class="mt-1 w-full border rounded px-2 py-1.5"></label>
       <label>Ignore text regex (ek line e ekta)<textarea id="igText" rows="2" class="mt-1 w-full border rounded px-2 py-1.5 font-mono text-xs"></textarea></label>
       <label>Ignore column regex<textarea id="igCols" rows="2" class="mt-1 w-full border rounded px-2 py-1.5 font-mono text-xs"></textarea></label>
@@ -59,6 +73,16 @@
         <label class="flex items-center gap-2">Max options per filter <input id="fMaxOpt" type="number" min="1" max="40" class="border rounded px-2 py-1 w-20"></label>
         <label class="flex items-center gap-2">Max filters per page <input id="fMaxCtl" type="number" min="1" max="10" class="border rounded px-2 py-1 w-20"></label>
         <label class="flex items-center gap-2"><input type="checkbox" id="fSearch"> Search box test</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="fDates"> Date range test</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="fCombine"> Combined filters</label>
+        <label class="flex items-center gap-2">Max combos per page <input id="fMaxCombos" type="number" min="1" max="50" class="border rounded px-2 py-1 w-20"></label>
+      </div>
+      <label class="col-span-2">Date ranges (ek line e ekta: <code>2026-01-01..2026-01-31</code>). Khali rakhle auto: last 30 din ar last 365 din. Jekhane data ache sheta dile bhalo.
+        <textarea id="fDateRanges" rows="2" class="mt-1 w-full border rounded px-2 py-1.5 font-mono text-xs"></textarea></label>
+      <div class="col-span-2 flex items-center gap-4 flex-wrap">
+        <label class="flex items-center gap-2"><input type="checkbox" id="bEnabled"> Benchmark (load time + query count)</label>
+        <label class="flex items-center gap-2">Runs per page <input id="bRuns" type="number" min="1" max="10" class="border rounded px-2 py-1 w-20"></label>
+        <label class="flex items-center gap-2">Warn if New slower by % <input id="bPct" type="number" min="1" class="border rounded px-2 py-1 w-20"></label>
       </div>
       <label>Form field match by
         <select id="fieldKey" class="mt-1 w-full border rounded px-2 py-1.5"><option value="name">Field name (same framework)</option><option value="label">Label text (framework alada)</option></select></label>
@@ -84,6 +108,22 @@
         <button id="go" class="bg-zinc-900 text-white rounded px-4 py-1.5 hover:bg-zinc-700">Start test</button>
         <button id="stop" class="border rounded px-3 py-1.5 hover:bg-zinc-50">Stop</button>
       </div>
+      <div class="flex gap-3 items-center mb-3 flex-wrap">
+        <label class="flex items-center gap-2">Mode
+          <select id="runMode" class="border rounded px-2 py-1.5">
+            <option value="full">Full (shob kichu)</option>
+            <option value="quick">Quick pass (shob page, shudhu data, druto)</option>
+            <option value="deep">Deep pass (quick run er problem / filter page)</option>
+          </select></label>
+        <label id="fromWrap" class="flex items-center gap-2 hidden">Quick run <select id="fromRun" class="border rounded px-2 py-1.5"></select></label>
+        <span id="modeHelp" class="text-xs text-zinc-500"></span>
+      </div>
+      <details id="modBox" class="mb-3 border rounded-lg p-2">
+        <summary class="cursor-pointer">Modules (batch) <span id="modCount" class="text-zinc-500 text-xs"></span></summary>
+        <div class="text-xs text-zinc-500 my-1">Route list theke module (prothom path segment). Kichu bachai na korle shob module cholbe. Bachai kora module gulo ei list er order e chole.</div>
+        <div class="flex gap-2 mb-2"><button id="modAll" type="button" class="border rounded px-2 py-1 text-xs">Select all</button><button id="modNone" type="button" class="border rounded px-2 py-1 text-xs">Clear</button></div>
+        <div id="modList" class="grid grid-cols-3 gap-1 text-xs max-h-64 overflow-auto"></div>
+      </details>
       <div class="h-2 bg-zinc-100 rounded overflow-hidden"><div id="bar" class="h-full bg-blue-600 transition-all" style="width:0%"></div></div>
       <div id="pct" class="text-zinc-500 my-2">Ready</div>
       <div id="log" class="font-mono text-xs bg-zinc-50 rounded-lg p-3 h-80 overflow-auto leading-relaxed"></div>
@@ -94,18 +134,22 @@
     <div class="flex gap-2 mb-3 flex-wrap items-center">
       <select id="runSel" class="border rounded px-2 py-1.5"></select>
       <select id="fRole" class="border rounded px-2 py-1.5"></select>
+      <select id="fMod" class="border rounded px-2 py-1.5"></select>
       <input id="fQ" class="border rounded px-2 py-1.5 flex-1 min-w-40" placeholder="Search page">
       <a id="xlsx" class="border rounded px-3 py-1.5 hover:bg-zinc-50" href="#">Export Excel</a>
       <a id="html" class="border rounded px-3 py-1.5 hover:bg-zinc-50" href="#" target="_blank">Open HTML report</a>
+      <button id="resume" class="border rounded px-3 py-1.5 hover:bg-zinc-50" title="Ei run er baki (ba crash/stop howa) page gulo cholbe">Resume run</button>
     </div>
     <div id="sum" class="grid grid-cols-4 gap-3 mb-3"></div>
+    <div id="bench" class="mb-3"></div>
+    <details id="modSum" class="mb-3 border rounded-lg p-2 hidden" open><summary class="cursor-pointer">Module summary</summary><div id="modTable" class="mt-2"></div></details>
     <div class="border rounded-xl overflow-hidden"><table class="w-full" id="rt"></table></div>
     <div id="detail" class="border rounded-xl p-4 mt-3 hidden"></div>
   </section>
 
   <section id="mx" class="hidden">
     <div class="border rounded-xl p-4 overflow-x-auto"><table id="mt"></table>
-      <div class="text-zinc-500 mt-2 text-xs">Green same, yellow warning, red mismatch, grey page not tested for that role. Cell click korle detail.</div>
+      <div class="text-zinc-500 mt-2 text-xs">Green same, yellow warning, red mismatch, grey page not tested for that role. Cell click korle detail. Page 80 er beshi hole shudhu problem wala (max 80) page dekhay.</div>
     </div>
   </section>
 </div>
@@ -114,7 +158,31 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL = { ok: 'Passed', warn: 'Warning', fail: 'Failed' };
-let cfg = null, users = [], run = null, sevFilter = 'all', selId = null;
+let cfg = null, users = [], run = null, sevFilter = 'all', selId = null, limit = 300;
+
+// Route list: line-by-line ba `php artisan route:list --json` (shudhu GET, {param} chara, dev/logout route bad)
+function parseRoutes(text) {
+  const t = (text || '').trim();
+  if (!t) return [];
+  if (t[0] === '[' || t[0] === '{') {
+    try {
+      let j = JSON.parse(t);
+      if (!Array.isArray(j)) j = j.routes || j.data || [];
+      const skip = /^\/(_debugbar|telescope|horizon|_ignition|sanctum|livewire|storage|up$)|logout|signout|delete|destroy/i;
+      const out = [];
+      for (const x of j) {
+        if (typeof x === 'string') { out.push(x.startsWith('/') ? x : '/' + x); continue; }
+        const uri = x.uri != null ? x.uri : x.path;
+        if (uri == null || String(uri).includes('{')) continue;
+        if (!/GET/i.test(String(x.method || 'GET'))) continue;
+        const p = '/' + String(uri).replace(/^\/+/, '');
+        if (!skip.test(p)) out.push(p);
+      }
+      return [...new Set(out)];
+    } catch (e) { /* plain text hishebe pori */ }
+  }
+  return [...new Set(t.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')).map((s) => (s.startsWith('/') ? s : '/' + s)))];
+}
 
 async function api(url, opts) {
   const r = await fetch(url, opts && opts.body ? { ...opts, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts.body) } : opts);
@@ -127,6 +195,7 @@ function showTab(t, keepData) {
   ['setup', 'run', 'res', 'mx'].forEach((i) => $(i).classList.toggle('hidden', i !== t));
   document.querySelectorAll('#tabs .tab').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
   if (t === 'res' && !keepData) loadRuns();
+  if (t === 'run') refreshRunOptions();
   if (t === 'mx') matrix();
 }
 document.querySelectorAll('#tabs .tab').forEach((b) => (b.onclick = () => showTab(b.dataset.t)));
@@ -139,6 +208,11 @@ async function loadConfig() {
   $('routes').value = (cfg.routes || []).join('\n'); $('maxPages').value = cfg.crawl.maxPages;
   $('igText').value = (cfg.ignore.text || []).join('\n'); $('igCols').value = (cfg.ignore.columns || []).join('\n'); $('igPaths').value = (cfg.ignore.paths || []).join('\n'); $('igSel').value = (cfg.ignore.selectors || []).join('\n'); $('fieldKey').value = (cfg.compare && cfg.compare.fieldKey) || 'name';
   const fl = cfg.filters || {}; $('fEnabled').checked = fl.enabled !== false; $('fMaxOpt').value = fl.maxOptions || 8; $('fMaxCtl').value = fl.maxControls || 3; $('fSearch').checked = fl.search !== false;
+  $('fDates').checked = fl.dates !== false; $('fCombine').checked = fl.combine !== false; $('fMaxCombos').value = fl.maxCombos || 12; $('fDateRanges').value = (fl.dateRanges || []).join('\n');
+  $('conc').value = cfg.concurrency || 1; $('parRoles').checked = cfg.parallelRoles !== false; $('reuseSess').checked = cfg.reuseSessions !== false;
+  api('/api/sessions').then((s) => ($('sessInfo').textContent = s.saved ? `${s.saved} saved login` : 'no saved login')).catch(() => {}); $('shotMode').value = cfg.screenshots || 'all'; $('delayMs').value = cfg.delayMs || 0; $('loadSec').value = Math.round((cfg.loadTimeoutMs || 30000) / 1000);
+  $('routeCount').textContent = (cfg.routes || []).length ? `${cfg.routes.length} routes` : '';
+  const bm = cfg.benchmark || {}; $('bEnabled').checked = bm.enabled !== false; $('bRuns').value = bm.runs || 3; $('bPct').value = bm.slowerPct || 20;
   $('lPath').value = cfg.login.path; $('lEmail').value = cfg.login.emailSelector; $('lPass').value = cfg.login.passwordSelector; $('lSubmit').value = cfg.login.submitSelector;
   renderUsers();
 }
@@ -162,7 +236,7 @@ $('save').onclick = async () => {
   try {
     cfg = await api('/api/config', { method: 'PUT', body: {
       legacy: { baseUrl: $('legacyUrl').value }, new: { baseUrl: $('newUrl').value }, users,
-      routes: lines('routes'), compare: { fieldKey: $('fieldKey').value }, filters: { enabled: $('fEnabled').checked, maxOptions: $('fMaxOpt').value, maxControls: $('fMaxCtl').value, search: $('fSearch').checked }, crawl: { maxPages: $('maxPages').value },
+      routes: parseRoutes($('routes').value), concurrency: $('conc').value, parallelRoles: $('parRoles').checked, reuseSessions: $('reuseSess').checked, screenshots: $('shotMode').value, delayMs: $('delayMs').value, loadTimeoutSec: $('loadSec').value, compare: { fieldKey: $('fieldKey').value }, filters: { enabled: $('fEnabled').checked, maxOptions: $('fMaxOpt').value, maxControls: $('fMaxCtl').value, search: $('fSearch').checked, dates: $('fDates').checked, combine: $('fCombine').checked, maxCombos: $('fMaxCombos').value, dateRanges: lines('fDateRanges') }, benchmark: { enabled: $('bEnabled').checked, runs: $('bRuns').value, slowerPct: $('bPct').value }, crawl: { maxPages: $('maxPages').value },
       ignore: { text: lines('igText'), columns: lines('igCols'), paths: lines('igPaths'), selectors: lines('igSel') },
       login: { path: $('lPath').value, emailSelector: $('lEmail').value, passwordSelector: $('lPass').value, submitSelector: $('lSubmit').value },
     } });
@@ -171,6 +245,21 @@ $('save').onclick = async () => {
     $('saveOut').textContent = 'Saved';
   } catch (e) { $('saveOut').textContent = e.message; }
   setTimeout(() => ($('saveOut').textContent = ''), 2500);
+};
+$('routeFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const list = parseRoutes(await f.text());
+  $('routes').value = list.join('\n');
+  $('routeCount').textContent = `${list.length} routes loaded (Save settings dile save hobe)`;
+};
+$('clearSess').onclick = async () => {
+  try { const r = await api('/api/sessions', { method: 'DELETE' }); $('sessInfo').textContent = `${r.cleared} saved login cleared`; }
+  catch (e) { $('sessInfo').textContent = e.message; }
+};
+$('bulk').onclick = () => {
+  $('conc').value = 10; $('parRoles').checked = true; $('reuseSess').checked = true; $('shotMode').value = 'failed'; $('fEnabled').checked = false; $('bEnabled').checked = false;
+  $('saveOut').textContent = 'Bulk preset set, Save settings dian';
 };
 $('check').onclick = async () => {
   await $('save').onclick();
@@ -197,10 +286,36 @@ function setRunning(on) {
 $('go').onclick = async () => {
   await $('save').onclick();
   $('log').innerHTML = ''; setProgress(0, 0);
-  try { const role = $('runRole').value; await api('/api/run', { method: 'POST', body: { roles: role ? [role] : [] } }); setRunning(true); }
+  try {
+    const role = $('runRole').value;
+    const modules = [...document.querySelectorAll('#modList input:checked')].map((c) => c.value);
+    await api('/api/run', { method: 'POST', body: { roles: role ? [role] : [], mode: $('runMode').value, fromRun: $('fromRun').value || null, modules } });
+    setRunning(true);
+  }
   catch (e) { addLog({ level: 'error', msg: e.message }); }
 };
 $('stop').onclick = () => api('/api/stop', { method: 'POST' });
+
+const MODE_HELP = {
+  full: 'Shob page e shob test (filter, screenshot, benchmark setting moto).',
+  quick: 'Shob page e shudhu access + table data. Filter ar benchmark off. Page e filter ache kina mone rakhe.',
+  deep: 'Quick run e je page Failed/Warning ba filter ache, shudhu shegulo te filter + screenshot. Baki Passed page copy hoy, tai final report puro.',
+};
+async function refreshRunOptions() {
+  $('modeHelp').textContent = MODE_HELP[$('runMode').value];
+  $('fromWrap').classList.toggle('hidden', $('runMode').value !== 'deep');
+  const list = await api('/api/runs').catch(() => []);
+  const cur = $('fromRun').value;
+  $('fromRun').innerHTML = list.map((r) => `<option value="${r.id}">${r.id}${r.mode && r.mode !== 'full' ? ' [' + r.mode + ']' : ''} (${r.total} pages, ${r.fail} failed, ${r.warn} warning)</option>`).join('') || '<option value="">No runs yet</option>';
+  if (cur) $('fromRun').value = cur;
+  const mods = await api('/api/modules').catch(() => []);
+  const checked = new Set([...document.querySelectorAll('#modList input:checked')].map((c) => c.value));
+  $('modList').innerHTML = mods.map((m) => `<label class="flex items-center gap-1"><input type="checkbox" value="${esc(m.module)}" ${checked.has(m.module) ? 'checked' : ''}> <span class="font-mono">${esc(m.module)}</span> <span class="text-zinc-400">(${m.count})</span></label>`).join('') || '<span class="text-zinc-400">Route list nai (crawl hole module age jana jay na)</span>';
+  $('modCount').textContent = mods.length ? `${mods.length} modules, ${mods.reduce((a, m) => a + m.count, 0)} routes` : '';
+}
+$('runMode').onchange = refreshRunOptions;
+$('modAll').onclick = () => document.querySelectorAll('#modList input').forEach((c) => (c.checked = true));
+$('modNone').onclick = () => document.querySelectorAll('#modList input').forEach((c) => (c.checked = false));
 
 const es = new EventSource('/api/events');
 es.onmessage = (m) => {
@@ -218,7 +333,7 @@ es.onmessage = (m) => {
 /* ---------- Results ---------- */
 async function loadRuns() {
   const list = await api('/api/runs');
-  $('runSel').innerHTML = list.length ? list.map((r) => `<option value="${r.id}">${r.id} (${r.fail} failed, ${r.warn} warning)</option>`).join('') : '<option value="">No runs yet</option>';
+  $('runSel').innerHTML = list.length ? list.map((r) => `<option value="${r.id}">${r.id}${r.mode && r.mode !== 'full' ? ' [' + r.mode + ']' : ''} (${r.fail} failed, ${r.warn} warning)</option>`).join('') : '<option value="">No runs yet</option>';
   if (selId && list.some((r) => r.id === selId)) $('runSel').value = selId;
   await loadRun($('runSel').value);
 }
@@ -230,23 +345,63 @@ async function loadRun(id) {
   const cur = $('fRole').value;
   $('fRole').innerHTML = '<option value="">All roles</option>' + roles.map((r) => `<option>${esc(r)}</option>`).join('');
   $('fRole').value = roles.includes(cur) ? cur : '';
+  const mods = run ? [...new Set(run.results.map(modOf))].sort() : [];
+  const curM = $('fMod').value;
+  $('fMod').innerHTML = '<option value="">All modules</option>' + mods.map((m) => `<option>${esc(m)}</option>`).join('');
+  $('fMod').value = mods.includes(curM) ? curM : '';
   $('detail').classList.add('hidden');
   renderResults(); if (!$('mx').classList.contains('hidden')) matrix();
 }
-$('runSel').onchange = () => { selId = $('runSel').value; loadRun(selId); };
-$('fRole').onchange = renderResults; $('fQ').oninput = renderResults;
+$('runSel').onchange = () => { selId = $('runSel').value; limit = 300; loadRun(selId); };
+$('fRole').onchange = () => { limit = 300; renderResults(); }; $('fMod').onchange = () => { limit = 300; renderResults(); }; $('fQ').oninput = () => { limit = 300; renderResults(); };
+$('resume').onclick = async () => {
+  if (!selId) return;
+  $('log').innerHTML = ''; setProgress(0, 0);
+  try { await api('/api/run', { method: 'POST', body: { resume: selId } }); setRunning(true); showTab('run'); }
+  catch (e) { alert(e.message); }
+};
 
+const modOf = (r) => r.module || (r.path === '(login)' ? '(login)' : '/' + (r.path.split(/[?#]/)[0].split('/').filter(Boolean)[0] || ''));
+function renderModules(all) {
+  const by = new Map();
+  for (const r of all) {
+    const m = modOf(r);
+    const c = by.get(m) || { total: 0, ok: 0, warn: 0, fail: 0 };
+    c.total++; c[r.severity]++; by.set(m, c);
+  }
+  $('modSum').classList.toggle('hidden', by.size < 2);
+  const rows = [...by.entries()].sort((a, b) => b[1].fail - a[1].fail || b[1].warn - a[1].warn || a[0].localeCompare(b[0]));
+  $('modTable').innerHTML = `<table class="w-full text-xs"><tr class="text-left text-zinc-500"><th class="py-1">Module</th><th>Pages</th><th>Passed</th><th>Warning</th><th>Failed</th></tr>${rows.map(([m, c]) => `<tr class="border-t cursor-pointer hover:bg-zinc-50 mrow" data-m="${esc(m)}"><td class="py-1 font-mono">${esc(m)}</td><td>${c.total}</td><td class="text-green-700">${c.ok}</td><td class="text-amber-700">${c.warn}</td><td class="text-red-700">${c.fail}</td></tr>`).join('')}</table>`;
+  document.querySelectorAll('#modTable tr.mrow').forEach((tr) => (tr.onclick = () => { $('fMod').value = tr.dataset.m; limit = 300; renderResults(); }));
+}
 function renderResults() {
   const all = run ? run.results : [];
+  renderModules(all);
   const c = { all: all.length, ok: 0, warn: 0, fail: 0 }; all.forEach((r) => c[r.severity]++);
   $('sum').innerHTML = [['all', 'Total', ''], ['ok', 'Passed', 'text-green-700'], ['warn', 'Warning', 'text-amber-700'], ['fail', 'Failed', 'text-red-700']]
     .map(([k, l, col]) => `<button data-f="${k}" class="text-left bg-zinc-50 rounded-lg p-3 ${sevFilter === k ? 'ring-2 ring-blue-500' : ''}"><div class="text-zinc-500">${l}</div><div class="text-2xl font-medium ${col}">${c[k]}</div></button>`).join('');
-  document.querySelectorAll('#sum button').forEach((b) => (b.onclick = () => { sevFilter = sevFilter === b.dataset.f ? 'all' : b.dataset.f; renderResults(); }));
-  const role = $('fRole').value, q = $('fQ').value.toLowerCase();
-  const rows = all.filter((r) => (sevFilter === 'all' || r.severity === sevFilter) && (!role || r.role === role) && (!q || r.path.toLowerCase().includes(q)));
-  $('rt').innerHTML = '<tr class="text-left text-zinc-500 bg-zinc-50"><th class="p-2">Role</th><th>Page</th><th>Status</th><th>Issue</th></tr>' +
-    (rows.map((r) => `<tr class="border-t cursor-pointer hover:bg-zinc-50" data-id="${esc(r.id)}"><td class="p-2">${esc(r.role)}</td><td class="font-mono text-xs">${esc(r.path)}</td><td><span class="badge ${r.severity}">${LABEL[r.severity]}</span></td><td>${esc(r.summary)}</td></tr>`).join('') ||
-    '<tr><td colspan="4" class="p-3 text-zinc-500">Kono result nai.</td></tr>');
+  document.querySelectorAll('#sum button').forEach((b) => (b.onclick = () => { sevFilter = sevFilter === b.dataset.f ? 'all' : b.dataset.f; limit = 300; renderResults(); }));
+  const role = $('fRole').value, q = $('fQ').value.toLowerCase(), mod = $('fMod').value;
+  const rows = all.filter((r) => (sevFilter === 'all' || r.severity === sevFilter) && (!role || r.role === role) && (!mod || modOf(r) === mod) && (!q || r.path.toLowerCase().includes(q)));
+  const bv = (r, k, suffix) => (r.bench && r.bench.legacy && r.bench.new && r.bench.legacy[k] != null && r.bench.new[k] != null ? `${r.bench.legacy[k]} → ${r.bench.new[k]}${suffix || ''}` : '-');
+  const withB = rows.filter((r) => r.bench && r.bench.legacy && r.bench.new && r.bench.legacy.loadMs && r.bench.new.loadMs);
+  if (withB.length) {
+    const sum = (k, side) => withB.reduce((a, r) => a + (r.bench[side][k] || 0), 0);
+    const avg = (k, side) => Math.round(sum(k, side) / withB.length);
+    const chg = (a, b) => (a ? Math.round(((b - a) / a) * 100) : 0);
+    const lt = avg('loadMs', 'legacy'), nt = avg('loadMs', 'new');
+    const lq = sum('queries', 'legacy'), nq = sum('queries', 'new');
+    const hasQ = withB.some((r) => r.bench.legacy.queries != null && r.bench.new.queries != null);
+    const tile = (title, a, b, unit, c) => `<div class="bg-zinc-50 rounded-lg p-3"><div class="text-zinc-500">${title}</div><div class="text-lg font-medium">${a}${unit} → ${b}${unit}</div><div class="${c <= 0 ? 'text-green-700' : 'text-red-700'}">${c <= 0 ? Math.abs(c) + '% faster/less' : c + '% slower/more'}</div></div>`;
+    $('bench').innerHTML = `<div class="grid grid-cols-3 gap-3">${tile('Avg load time (Legacy → New)', lt, nt, ' ms', chg(lt, nt))}${hasQ ? tile('Total queries (Legacy → New)', Math.round(lq), Math.round(nq), '', chg(lq, nq)) : '<div class="bg-zinc-50 rounded-lg p-3 text-zinc-500">Query count nai (Debugbar off?)</div>'}<div class="bg-zinc-50 rounded-lg p-3"><div class="text-zinc-500">Benchmarked pages</div><div class="text-lg font-medium">${withB.length}</div><div class="text-zinc-500">median of ${withB[0].bench.runs} runs</div></div></div>`;
+  } else $('bench').innerHTML = '';
+  $('rt').innerHTML = '<tr class="text-left text-zinc-500 bg-zinc-50"><th class="p-2">Role</th><th>Page</th><th>Status</th><th>Load ms (L → N)</th><th>Queries (L → N)</th><th>Issue</th></tr>' +
+    (rows.slice(0, limit).map((r) => `<tr class="border-t cursor-pointer hover:bg-zinc-50" data-id="${esc(r.id)}"><td class="p-2">${esc(r.role)}</td><td class="font-mono text-xs">${esc(r.path)}</td><td><span class="badge ${r.severity}">${LABEL[r.severity]}</span></td><td class="text-xs whitespace-nowrap">${bv(r, 'loadMs')}</td><td class="text-xs whitespace-nowrap">${bv(r, 'queries')}</td><td>${esc(r.summary)}</td></tr>`).join('') ||
+    '<tr><td colspan="6" class="p-3 text-zinc-500">Kono result nai.</td></tr>');
+  if (rows.length > limit) {
+    $('rt').insertAdjacentHTML('beforeend', `<tr><td colspan="6" class="p-3"><button id="more" class="border rounded px-3 py-1.5 hover:bg-zinc-50">Show more (${rows.length - limit} hidden)</button></td></tr>`);
+    $('more').onclick = () => { limit += 300; renderResults(); };
+  }
   document.querySelectorAll('#rt tr[data-id]').forEach((tr) => (tr.onclick = () => showDetail(tr.dataset.id, 'detail')));
 }
 
@@ -274,12 +429,33 @@ function showDetail(id, target) {
     : '<div class="text-zinc-500 mt-2">No differences found.</div>';
   const shot = (k, label) => r.shots && r.shots[k] ? `<figure><figcaption class="text-zinc-500 mb-1">${label}</figcaption><a href="${base + r.shots[k]}" target="_blank"><img class="w-full border rounded" loading="lazy" src="${base + r.shots[k]}"></a></figure>` : '';
   const ft = (r.filters || []).length
-    ? `<div class="mt-3"><div class="font-medium mb-1">Filter tests (${r.filters.length})</div><table class="w-full text-xs"><tr class="text-left text-zinc-500"><th class="py-1">Filter</th><th>Value</th><th>Legacy rows</th><th>New rows</th><th>Result</th></tr>${r.filters.map((f) =>
-        `<tr class="border-t"><td class="py-1">${esc(f.control)}${f.kind === 'search' ? ' (search)' : ''}</td><td>${esc(f.option)}</td><td>${f.legacyRows ?? '-'}</td><td>${f.newRows ?? '-'}</td><td><span class="badge ${f.severity}">${LABEL[f.severity]}</span></td></tr>`).join('')}</table></div>`
+    ? `<div class="mt-3"><div class="font-medium mb-1">Filter tests (${r.filters.length}) <span class="text-zinc-500 font-normal text-xs">row click korle filter apply howar por Legacy | New screenshot dekhabe</span></div><table class="w-full text-xs"><tr class="text-left text-zinc-500"><th class="py-1">Filter</th><th>Value</th><th>Legacy rows</th><th>New rows</th><th>Result</th><th>Screenshot</th></tr>${r.filters.map((f, i) =>
+        `<tr class="border-t ${f.shots ? 'cursor-pointer hover:bg-zinc-50 frow' : ''}" data-fi="${i}"><td class="py-1">${esc(f.control)}${f.kind === 'search' ? ' (search)' : ''}${f.kind === 'combo' ? ' (combined)' : ''}</td><td>${esc(f.option)}</td><td>${f.legacyRows ?? '-'}</td><td>${f.newRows ?? '-'}</td><td><span class="badge ${f.severity}">${LABEL[f.severity]}</span></td><td>${f.shots ? '<span class="text-blue-700">View</span>' : '<span class="text-zinc-400">-</span>'}</td></tr>`).join('')}</table><div id="fshot" class="mt-2"></div></div>`
     : '';
+  let bt = '';
+  const B = r.bench;
+  if (B && B.legacy && B.new) {
+    const m = [['TTFB (server response)', 'ttfbMs', ' ms'], ['DOM ready', 'domMs', ' ms'], ['Full load', 'loadMs', ' ms'], ['Server time (Debugbar)', 'serverMs', ' ms'], ['Queries', 'queries', ''], ['Query time', 'queryMs', ' ms'], ['Duplicate queries (N+1)', 'dupQueries', ''], ['Memory peak', 'memoryMB', ' MB'], ['Requests', 'requests', ''], ['Download size', 'sizeKB', ' KB']];
+    const rowsB = m.filter(([, k]) => B.legacy[k] != null || B.new[k] != null).map(([l, k, u]) => {
+      const a = B.legacy[k], b = B.new[k];
+      const c = a && b != null ? Math.round(((b - a) / a) * 100) : null;
+      return `<tr class="border-t"><td class="py-1">${l}</td><td>${a ?? '-'}${a != null ? u : ''}</td><td>${b ?? '-'}${b != null ? u : ''}</td><td class="${c == null ? '' : c <= 0 ? 'text-green-700' : 'text-red-700'}">${c == null ? '' : c <= 0 ? Math.abs(c) + '% less' : c + '% more'}</td></tr>`;
+    }).join('');
+    const top = (s) => (s.topQueries || []).map((q) => `<div class="font-mono text-[11px] break-all">${q.ms} ms · ${esc(q.sql)}</div>`).join('') || '<div class="text-zinc-400">-</div>';
+    bt = `<div class="mt-3"><div class="font-medium mb-1">Benchmark (median of ${B.runs} runs, cold cache${B.legacy.source ? ', via ' + B.legacy.source : ''})</div><table class="w-full text-xs"><tr class="text-left text-zinc-500"><th class="py-1">Metric</th><th>Legacy</th><th>New</th><th>Change</th></tr>${rowsB}</table>
+      <details class="mt-1"><summary class="cursor-pointer text-zinc-500 text-xs">Slowest queries</summary><div class="grid grid-cols-2 gap-3 mt-1"><div><div class="text-xs text-zinc-500">Legacy</div>${top(B.legacy)}</div><div><div class="text-xs text-zinc-500">New</div>${top(B.new)}</div></div></details></div>`;
+  }
   el.innerHTML = `<div class="flex items-center gap-2"><div class="font-medium">${esc(r.role)} · <span class="font-mono text-xs">${esc(r.path)}</span></div><span class="badge ${r.severity}">${LABEL[r.severity]}</span>
-    <span class="text-zinc-500 text-xs">legacy HTTP ${r.legacy.status}, new HTTP ${r.new.status}</span></div>${issues}${ft}
+    <span class="text-zinc-500 text-xs">legacy HTTP ${r.legacy.status}, new HTTP ${r.new.status}</span></div>${(r.notes || []).map((n) => `<div class="mt-2 text-xs rounded px-2 py-1 bg-blue-50 text-blue-800">${esc(n)}</div>`).join('')}${issues}${ft}${bt}
     <div class="grid grid-cols-2 gap-3 mt-3">${shot('legacy', 'Legacy')}${shot('new', 'New')}</div>`;
+  // Filter row click: oi filter apply howar por Legacy | New screenshot
+  el.querySelectorAll('tr.frow').forEach((tr) => (tr.onclick = () => {
+    const f = r.filters[+tr.dataset.fi];
+    const img = (k, label) => f.shots[k] ? `<figure><figcaption class="text-zinc-500 mb-1">${label}: ${esc(f.control)} = ${esc(f.option)} (${k === 'legacy' ? f.legacyRows : f.newRows} rows)</figcaption><a href="${base + f.shots[k]}" target="_blank"><img class="w-full border rounded" loading="lazy" src="${base + f.shots[k]}"></a></figure>` : '<div class="text-zinc-400">screenshot nai</div>';
+    el.querySelectorAll('tr.frow').forEach((x) => x.classList.remove('bg-zinc-50'));
+    tr.classList.add('bg-zinc-50');
+    $('fshot').innerHTML = `<div class="grid grid-cols-2 gap-3">${img('legacy', 'Legacy')}${img('new', 'New')}</div>`;
+  }));
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -287,7 +463,10 @@ function showDetail(id, target) {
 function matrix() {
   if (!run) { $('mt').innerHTML = '<tr><td class="text-zinc-500">Run a test first.</td></tr>'; return; }
   const roles = [...new Set(run.results.map((r) => r.role))];
-  const paths = [...new Set(run.results.map((r) => r.path))];
+  let paths = [...new Set(run.results.map((r) => r.path))];
+  // Beshi page hole matrix shudhu problem wala page dekhay (nahole 5000 column)
+  const capped = paths.length > 80;
+  if (capped) { const bad = new Set(run.results.filter((r) => r.severity !== 'ok').map((r) => r.path)); paths = paths.filter((p) => bad.has(p)).slice(0, 80); }
   $('mt').innerHTML = '<tr><th class="text-left p-1 text-zinc-500">Role</th>' + paths.map((p) => `<th class="p-1 text-zinc-500 font-normal" style="writing-mode:vertical-rl;max-height:140px;text-align:left"><span class="font-mono text-[11px]">${esc(p)}</span></th>`).join('') + '</tr>' +
     roles.map((role) => `<tr><td class="p-1">${esc(role)}</td>${paths.map((p) => {
       const r = run.results.find((x) => x.role === role && x.path === p);

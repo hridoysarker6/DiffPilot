@@ -15,7 +15,17 @@ export const DEFAULTS = {
   crawl: { maxPages: 60 },
   ignore: { paths: [], columns: [], text: [], selectors: [] },
   compare: { fieldKey: 'name' },
-  filters: { enabled: true, maxOptions: 8, maxControls: 3, search: true },
+  filters: { enabled: true, maxOptions: 8, maxControls: 3, search: true, dates: true, dateRanges: [], combine: true, comboOptions: 2, maxCombos: 12 },
+  benchmark: { enabled: true, runs: 3, slowerPct: 20, minDeltaMs: 150 },
+  concurrency: 1, // 1-30 parallel worker (shob role mile)
+  moduleDepth: 1, // module (batch) = route er prothom koyta segment: 1 hole /sc/fo-report -> /sc
+  parallelRoles: true, // shob role ek sathe chole
+  reuseSessions: true, // login cookie .sessions/ e save kore porer run e reuse
+  screenshots: 'all', // all | failed | off
+  maxRowsPerTable: 20000, // table e max koto row porbe (virtual table scroll shoho)
+  virtualScrollSec: 90, // ekta virtual table scroll korte max koto second
+  loadTimeoutMs: 30000, // spinner/loader na jawa porjonto max opekkha (ms)
+  delayMs: 0, // protita page er por worker er opekkha (site er upor chap kom rakhte)
   headless: true,
 };
 
@@ -31,6 +41,7 @@ export function loadConfig() {
     ignore: { ...DEFAULTS.ignore, ...c.ignore },
     compare: { ...DEFAULTS.compare, ...c.compare },
     filters: { ...DEFAULTS.filters, ...c.filters },
+    benchmark: { ...DEFAULTS.benchmark, ...c.benchmark },
     users: c.users || [],
     routes: c.routes || [],
   };

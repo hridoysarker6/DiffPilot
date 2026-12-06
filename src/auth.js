@@ -1,5 +1,7 @@
 // Login form auto-detect: password field khuje, tar age-r input ke username/email dhore.
 // config.login.* selector dile sheta override hishebe kaj kore.
+import { joinUrl, relPath } from './url.js';
+
 const LOGIN_PATHS = ['/', '/login', '/signin', '/sign-in', '/admin/login', '/auth/login', '/user/login'];
 
 async function visiblePassword(page, selector) {
@@ -38,7 +40,7 @@ async function openLoginForm(page, baseUrl, login) {
   const paths = login.path ? [login.path] : LOGIN_PATHS;
   for (const p of paths) {
     try {
-      await page.goto(new URL(p, baseUrl).href, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.goto(joinUrl(baseUrl, p), { waitUntil: 'domcontentloaded', timeout: 30000 });
       await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     } catch {
       continue;
@@ -90,7 +92,7 @@ export async function createSession(browser, baseUrl, user, login = {}) {
       throw new Error(`Login failed${msg ? `: ${msg.trim().replace(/\s+/g, ' ').slice(0, 120)}` : ' (still on login form)'}`);
     }
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-    return { context, homePath: new URL(page.url()).pathname || '/' };
+    return { context, homePath: relPath(baseUrl, new URL(page.url()).pathname) || '/' };
   } catch (e) {
     await context.close().catch(() => {});
     throw e;

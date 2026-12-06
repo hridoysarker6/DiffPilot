@@ -31,3 +31,6 @@ desktop.ini
 .idea/
 .vscode/
 *.swp
+
+# Saved login cookies (session reuse)
+.sessions/

@@ -4,7 +4,7 @@
 legacy:
   baseUrl: https://legacy.example.com
 new:
-  baseUrl: https://new.example.com
+  baseUrl: https://new.example.com   # path thakleo hoy: https://host/app-prefix
 
 # Khali = auto-detect (password field khuje, tar age-r input ke username/email dhore).
 login:
@@ -29,6 +29,7 @@ ignore:
   columns: []
   text: []
   selectors: []
+  requests: []   # regex: background/polling request (load wait e gona hobe na)
 
 compare:
   fieldKey: name   # name | label
@@ -38,5 +39,27 @@ filters:
   maxOptions: 8
   maxControls: 3
   search: true
+  dates: true
+  dateRanges: []     # ["2026-01-01..2026-01-31"], khali = last 30 ar 365 din
+  combine: true      # ek sathe duita filter
+  comboOptions: 2
+  maxCombos: 12
+
+benchmark:
+  enabled: true
+  runs: 3
+  slowerPct: 20
+  minDeltaMs: 150
+
+# Boro run (5k route): concurrency 5, screenshots failed, filters/benchmark off
+concurrency: 1      # 1-30 parallel worker (shob role mile)
+moduleDepth: 1      # module/batch = route er prothom koyta segment
+parallelRoles: true # shob role ek sathe
+reuseSessions: true # login cookie .sessions/ e save, porer run e reuse
+screenshots: all    # all | failed | off
+maxRowsPerTable: 20000  # table (virtual table shoho) e max koto row porbe
+virtualScrollSec: 90    # ekta virtual table scroll korte max second
+loadTimeoutMs: 30000  # spinner/loader na jawa porjonto max opekkha
+delayMs: 0          # protita page er por worker er opekkha
 
 headless: true
